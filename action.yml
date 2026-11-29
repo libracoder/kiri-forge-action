@@ -1,0 +1,120 @@
+name: Kiri Forge
+description: Install Kiri Forge (kfg) and build a container image from your Dockerfile, with no daemon and no builder to start.
+author: Kiri
+branding:
+  icon: box
+  color: yellow
+
+inputs:
+  version:
+    description: Kiri Forge version to install, such as 0.1.0, or "latest".
+    default: latest
+  tags:
+    description: Image names to build, one per line or separated by commas. Leave empty to only install kfg.
+    default: ""
+  context:
+    description: Build context folder.
+    default: .
+  file:
+    description: Path to the Dockerfile (default is CONTEXT/Dockerfile).
+    default: ""
+  push:
+    description: Push the image to its registry.
+    default: "false"
+  load:
+    description: Load the image into the Docker engine on the runner.
+    default: "false"
+  platforms:
+    description: Target platforms, such as linux/amd64,linux/arm64.
+    default: ""
+  target:
+    description: Build stage to build.
+    default: ""
+  build-args:
+    description: Build-time variables, one KEY=VALUE per line.
+    default: ""
+  labels:
+    description: Image labels, one KEY=VALUE per line.
+    default: ""
+  secrets:
+    description: Build secrets, one per line, as id=NAME,env=VAR or id=NAME,src=PATH.
+    default: ""
+  ssh:
+    description: SSH agent sockets to expose, one per line (default, or id=socket).
+    default: ""
+  cache-registry:
+    description: >-
+      Image reference to keep the build cache in, such as ghcr.io/you/app:cache.
+      Reads the cache if it is there and writes it after the build.
+    default: ""
+  cache-from:
+    description: Cache sources, one per line (type=registry,ref=... or type=local,src=...).
+    default: ""
+  cache-to:
+    description: Cache destinations, one per line (type=registry,ref=...,mode=max or type=local,dest=...).
+    default: ""
+  output:
+    description: Output destination, such as type=oci,dest=image.tar.
+    default: ""
+  no-cache:
+    description: Do not use the cache for this build.
+    default: "false"
+  pull:
+    description: Always look for a newer base image.
+    default: "false"
+  args:
+    description: Any other kfg build arguments, one per line.
+    default: ""
+  install-dir:
+    description: Folder to install kfg into. Default is /usr/local/bin, or ~/.local/bin where sudo is not available.
+    default: ""
+  sandbox-setup:
+    description: On Ubuntu runners, give Kiri Forge the AppArmor profile its build sandbox needs.
+    default: "true"
+
+outputs:
+  version:
+    description: The Kiri Forge version that was installed.
+    value: ${{ steps.install.outputs.version }}
+  imageid:
+    description: The ID of the image that was built.
+    value: ${{ steps.build.outputs.imageid }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install Kiri Forge
+      id: install
+      shell: bash
+      env:
+        KFG_VERSION: ${{ inputs.version }}
+        KFG_INSTALL_DIR: ${{ inputs.install-dir }}
+        KFG_SANDBOX_SETUP: ${{ inputs.sandbox-setup }}
+        KFG_ACTION_PATH: ${{ github.action_path }}
+      run: bash "$KFG_ACTION_PATH/install.sh"
+
+    - name: Build
+      id: build
+      if: inputs.tags != '' || inputs.output != ''
+      shell: bash
+      env:
+        KFG_TAGS: ${{ inputs.tags }}
+        KFG_CONTEXT: ${{ inputs.context }}
+        KFG_FILE: ${{ inputs.file }}
+        KFG_PUSH: ${{ inputs.push }}
+        KFG_LOAD: ${{ inputs.load }}
+        KFG_PLATFORMS: ${{ inputs.platforms }}
+        KFG_TARGET: ${{ inputs.target }}
+        KFG_BUILD_ARGS: ${{ inputs.build-args }}
+        KFG_LABELS: ${{ inputs.labels }}
+        KFG_SECRETS: ${{ inputs.secrets }}
+        KFG_SSH: ${{ inputs.ssh }}
+        KFG_CACHE_REGISTRY: ${{ inputs.cache-registry }}
+        KFG_CACHE_FROM: ${{ inputs.cache-from }}
+        KFG_CACHE_TO: ${{ inputs.cache-to }}
+        KFG_OUTPUT: ${{ inputs.output }}
+        KFG_NO_CACHE: ${{ inputs.no-cache }}
+        KFG_PULL: ${{ inputs.pull }}
+        KFG_ARGS: ${{ inputs.args }}
+        KFG_ACTION_PATH: ${{ github.action_path }}
+      run: bash "$KFG_ACTION_PATH/build.sh"

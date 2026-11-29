@@ -1,0 +1,143 @@
+name: test
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install:
+    name: install on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-22.04, ubuntu-24.04-arm, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install only
+        id: forge
+        uses: ./
+
+      - name: kfg is on the PATH under both names
+        env:
+          INSTALLED: ${{ steps.forge.outputs.version }}
+        run: |
+          kfg version
+          kiri-forge version
+          test -n "$INSTALLED"
+          kfg version | grep -F "$INSTALLED"
+
+      - name: Build a Dockerfile with no RUN step to a file
+        id: static
+        uses: ./
+        with:
+          tags: forge-action-static:ci
+          context: test/static
+          output: type=oci,dest=static.tar
+
+      - name: The file and the image ID are there
+        env:
+          IMAGEID: ${{ steps.static.outputs.imageid }}
+        run: |
+          test -s static.tar
+          tar -tf static.tar | grep -q index.json
+          echo "image: $IMAGEID"
+          test -n "$IMAGEID"
+
+  build:
+    name: build with RUN on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and load into Docker
+        id: forge
+        uses: ./
+        with:
+          tags: |
+            forge-action-test:ci
+            forge-action-test:second
+          context: test/hello
+          load: true
+          labels: |
+            org.example.built-by=kiri-forge-action
+
+      - name: The image runs, under both names
+        run: |
+          out="$(docker run --rm forge-action-test:ci)"
+          echo "$out"
+          echo "$out" | grep -q hello-from-forge
+          echo "$out" | grep -q "copied in"
+          docker run --rm forge-action-test:second >/dev/null
+          test "$(docker inspect -f '{{ index .Config.Labels "org.example.built-by" }}' forge-action-test:ci)" = kiri-forge-action
+
+  push:
+    name: push with a registry cache
+    runs-on: ubuntu-24.04
+    services:
+      registry:
+        image: public.ecr.aws/docker/library/registry:2
+        ports:
+          - 5000:5000
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build, push and write the cache
+        uses: ./
+        with:
+          tags: localhost:5000/forge-action-test:1
+          context: test/hello
+          push: true
+          cache-registry: localhost:5000/forge-action-test:cache
+          args: |
+            --insecure-registry
+            localhost:5000
+
+      - name: The image and the cache are in the registry
+        run: |
+          curl -fsS http://localhost:5000/v2/forge-action-test/tags/list | tee tags.json
+          grep -q '"1"' tags.json
+          grep -q '"cache"' tags.json
+
+      - name: An empty store rebuilds from the registry cache
+        run: |
+          kfg prune -a
+          kfg build --standalone --progress plain \
+            -t localhost:5000/forge-action-test:2 \
+            --cache-from type=registry,ref=localhost:5000/forge-action-test:cache \
+            --insecure-registry localhost:5000 \
+            --push test/hello 2>&1 | tee rebuild.log
+          grep -q CACHED rebuild.log
+
+  refuses:
+    name: bad input is refused
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: A version that is not a version
+        id: bad
+        continue-on-error: true
+        uses: ./
+        with:
+          version: "0.1.0; echo pwned"
+
+      - name: It failed and installed nothing
+        env:
+          OUTCOME: ${{ steps.bad.outcome }}
+        run: |
+          test "$OUTCOME" = failure
+          ! command -v kfg

@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Turns the action's inputs into one `kfg build` command and runs it.
+# Every input arrives in an environment variable, never pasted into the script,
+# so nothing a workflow passes can be read as shell.
+set -euo pipefail
+
+die() { printf '::error title=Kiri Forge::%s\n' "$*"; exit 1; }
+
+# Prints each non-empty line of $1 with the spaces around it removed.
+lines() {
+  printf '%s\n' "$1" | while IFS= read -r line || [ -n "$line" ]; do
+    line="${line#"${line%%[![:space:]]*}"}"
+    line="${line%"${line##*[![:space:]]}"}"
+    if [ -n "$line" ]; then printf '%s\n' "$line"; fi
+  done
+}
+
+truthy() {
+  case "$1" in
+    true | True | TRUE | 1 | yes) return 0 ;;
+    false | False | FALSE | 0 | no | "") return 1 ;;
+    *) die "\"$1\" is not true or false." ;;
+  esac
+}
+
+nl=$'\n'
+args=(build --standalone)
+
+while IFS= read -r tag; do
+  args+=(-t "$tag")
+done < <(lines "${KFG_TAGS//,/$nl}")
+
+[ -n "${KFG_FILE:-}" ] && args+=(-f "$KFG_FILE")
+[ -n "${KFG_PLATFORMS:-}" ] && args+=(--platform "$KFG_PLATFORMS")
+[ -n "${KFG_TARGET:-}" ] && args+=(--target "$KFG_TARGET")
+
+while IFS= read -r v; do args+=(--build-arg "$v"); done < <(lines "${KFG_BUILD_ARGS:-}")
+while IFS= read -r v; do args+=(--label "$v"); done < <(lines "${KFG_LABELS:-}")
+while IFS= read -r v; do args+=(--secret "$v"); done < <(lines "${KFG_SECRETS:-}")
+while IFS= read -r v; do args+=(--ssh "$v"); done < <(lines "${KFG_SSH:-}")
+
+if [ -n "${KFG_CACHE_REGISTRY:-}" ]; then
+  args+=(--cache-from "type=registry,ref=$KFG_CACHE_REGISTRY,ignore-error=true")
+  args+=(--cache-to "type=registry,ref=$KFG_CACHE_REGISTRY,mode=max")
+fi
+while IFS= read -r v; do args+=(--cache-from "$v"); done < <(lines "${KFG_CACHE_FROM:-}")
+while IFS= read -r v; do args+=(--cache-to "$v"); done < <(lines "${KFG_CACHE_TO:-}")
+
+[ -n "${KFG_OUTPUT:-}" ] && args+=(-o "$KFG_OUTPUT")
+truthy "${KFG_PUSH:-false}" && args+=(--push)
+truthy "${KFG_LOAD:-false}" && args+=(--load)
+truthy "${KFG_NO_CACHE:-false}" && args+=(--no-cache)
+truthy "${KFG_PULL:-false}" && args+=(--pull)
+
+while IFS= read -r v; do args+=("$v"); done < <(lines "${KFG_ARGS:-}")
+
+iid="$(mktemp)"
+args+=(--iidfile "$iid")
+args+=("${KFG_CONTEXT:-.}")
+
+printf '$ kfg'
+printf ' %q' "${args[@]}"
+printf '\n'
+
+kfg "${args[@]}"
+
+if [ -s "$iid" ] && [ -n "${GITHUB_OUTPUT:-}" ]; then
+  printf 'imageid=%s\n' "$(head -n 1 "$iid")" >> "$GITHUB_OUTPUT"
+fi
+rm -f "$iid"
