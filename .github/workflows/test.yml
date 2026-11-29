@@ -87,13 +87,20 @@ jobs:
   push:
     name: push with a registry cache
     runs-on: ubuntu-24.04
-    services:
-      registry:
-        image: public.ecr.aws/docker/library/registry:2
-        ports:
-          - 5000:5000
     steps:
       - uses: actions/checkout@v5
+
+      - name: Start a throwaway registry
+        run: |
+          for image in mirror.gcr.io/library/registry:2 public.ecr.aws/docker/library/registry:2 registry:2; do
+            if docker run -d --name registry -p 5000:5000 "$image"; then break; fi
+            docker rm -f registry 2>/dev/null || true
+          done
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:5000/v2/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          echo "the registry did not start"; exit 1
 
       - name: Build, push and write the cache
         uses: ./
@@ -125,13 +132,20 @@ jobs:
   options:
     name: build args, target, secret and two platforms
     runs-on: ubuntu-24.04
-    services:
-      registry:
-        image: public.ecr.aws/docker/library/registry:2
-        ports:
-          - 5000:5000
     steps:
       - uses: actions/checkout@v5
+
+      - name: Start a throwaway registry
+        run: |
+          for image in mirror.gcr.io/library/registry:2 public.ecr.aws/docker/library/registry:2 registry:2; do
+            if docker run -d --name registry -p 5000:5000 "$image"; then break; fi
+            docker rm -f registry 2>/dev/null || true
+          done
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:5000/v2/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          echo "the registry did not start"; exit 1
 
       - name: Build one stage with a build arg and a secret
         uses: ./
@@ -153,8 +167,13 @@ jobs:
           echo "$out"
           echo "$out" | grep -q "hello from a build arg"
           echo "$out" | grep -q secret-ok
-          ! docker run --rm forge-action-options:ci sh -c 'ls /unused' 2>/dev/null
-          ! docker save forge-action-options:ci | grep -a -q s3cret-from-env
+          if docker run --rm forge-action-options:ci ls /unused 2>/dev/null; then
+            echo "the unused stage was built into the image"; exit 1
+          fi
+          docker save forge-action-options:ci > options.tar
+          if grep -a -q s3cret-from-env options.tar; then
+            echo "the secret is in the image"; exit 1
+          fi
 
       - name: Build for two platforms and push
         uses: ./
@@ -192,4 +211,4 @@ jobs:
           OUTCOME: ${{ steps.bad.outcome }}
         run: |
           test "$OUTCOME" = failure
-          ! command -v kfg
+          if command -v kfg; then echo "kfg was installed"; exit 1; fi

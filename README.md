@@ -117,18 +117,53 @@ in `secrets`. Its value never appears in the command line.
 
 In the Dockerfile: `RUN --mount=type=secret,id=npm npm ci`.
 
-## Where it runs
+## Platform support
 
-| Runner | What works |
-|---|---|
-| Linux, x86_64 and arm64 | Everything. |
-| macOS | Installing `kfg`, and Dockerfiles with no `RUN` step. A `RUN` step needs a Linux container engine, which hosted macOS runners do not have. |
-| Windows | Not supported. |
+| | Linux | macOS | Windows |
+|---|:---:|:---:|:---:|
+| **Status** | **Full support** | **Partial** | Not yet |
+| Install `kfg` | ✅ | ✅ | |
+| Build a Dockerfile with no `RUN` step | ✅ | ✅ | |
+| Build a Dockerfile with `RUN` steps | ✅ | needs an engine | |
+| Push to a registry | ✅ | not tested yet | |
+| Cache in a registry | ✅ | not tested yet | |
+| Load into Docker (`load: true`) | ✅ | needs Docker | |
+| Build args, target stage, build secrets | ✅ | not tested yet | |
+| More than one platform in one build | ✅ | not tested yet | |
+
+### Linux: full support
+
+Everything Kiri Forge does works on Linux runners, on x86_64 and arm64, hosted
+or your own. This is where container images are built, and it is where every
+change to this action is tested: each row above runs on GitHub's runners
+before a release.
 
 Ubuntu 24.04 and later stop ordinary users from creating the namespaces Kiri
 Forge's build sandbox needs. The action loads an AppArmor profile that allows
-this for Kiri Forge alone. It leaves the system-wide setting as it is. Set
-`sandbox-setup: false` to skip it, for example when the job runs as root.
+it for Kiri Forge alone and leaves the system-wide setting as it is. Set
+`sandbox-setup: false` to skip that, for example when the job runs as root.
+
+### macOS: partial, and open for help
+
+Installing works, and so does any Dockerfile without a `RUN` step. The rest is
+not finished. If you use Mac runners, these are good pieces to pick up:
+
+- **`RUN` steps.** A `RUN` step runs Linux commands, and a Mac has no Linux
+  kernel. Kiri Forge hands those steps to a Linux container engine on the
+  machine: OrbStack, Docker Desktop, Colima, Rancher Desktop or Kiri. GitHub's
+  hosted Mac runners come with none, and the Apple silicon ones cannot start
+  the virtual machine an engine needs. On your own Mac runner with an engine
+  running this should work today; it has no test yet.
+- **`load: true`** needs Docker on the runner, for the same reason.
+- **Pushing, caching, secrets and multi-platform builds** have not been run on
+  a Mac runner. They may simply work; nobody has checked.
+
+Found a gap or closed one? [Open an issue or a pull request](https://github.com/libracoder/kiri-forge-action/issues).
+Until then, build on a Linux runner: the image is a Linux image either way.
+
+### Windows: not yet
+
+Kiri Forge has no Windows build. Use a Linux runner.
 
 ## How the download is checked
 

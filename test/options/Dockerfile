@@ -3,7 +3,8 @@ ARG GREETING=unset
 RUN echo "$GREETING" > /greeting
 
 FROM base AS checked
-RUN --mount=type=secret,id=token test "$(cat /run/secrets/token)" = "s3cret-from-env" && echo secret-ok > /secret-check
+# The secret's value is not written here: the step compares its SHA-256.
+RUN --mount=type=secret,id=token test "$(sha256sum < /run/secrets/token | cut -c1-64)" = "d7e3ac7a4edbc4ba03dcaab39cab7fbf7070484722d4e49caa89f58368a1a226" && echo secret-ok > /secret-check
 CMD ["cat", "/greeting", "/secret-check"]
 
 FROM base AS unused
