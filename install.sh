@@ -19,6 +19,13 @@ version="${version#v}"
 case "$(uname -s)" in
   Linux) os=linux ;;
   Darwin) os=darwin ;;
+  MINGW* | MSYS* | CYGWIN*)
+    [ -n "${KFG_WSL_DISTRO:-}" ] \
+      || die "Kiri Forge runs on Linux and macOS runners. On Windows, set wsl-distro to build in a WSL 2 distro. This runner is $(uname -s)."
+    . "$here/wsl.sh"
+    kfg_in_wsl install.sh
+    say "kfg is installed in the WSL distro $KFG_WSL_DISTRO, not on Windows: run it with wsl.exe -d $KFG_WSL_DISTRO -- bash -lc 'kfg ...'."
+    exit 0 ;;
   *) die "Kiri Forge runs on Linux and macOS runners. This runner is $(uname -s)." ;;
 esac
 case "$(uname -m)" in

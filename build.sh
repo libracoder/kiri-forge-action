@@ -23,6 +23,32 @@ truthy() {
   esac
 }
 
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN*)
+    [ -n "${KFG_WSL_DISTRO:-}" ] || die "Kiri Forge runs on Linux and macOS runners, or on Windows with wsl-distro set."
+    here="${KFG_ACTION_PATH:-$(cd "$(dirname "$0")" && pwd)}"
+    . "$here/wsl.sh"
+    kfg_in_wsl build.sh
+    exit 0 ;;
+esac
+
+# Inside WSL for a Windows runner: turn Windows paths in src= and dest= into WSL paths.
+wsl_paths() {
+  if [ "${KFG_IN_WSL:-}" != 1 ]; then printf '%s\n' "$1"; return; fi
+  printf '%s\n' "$1" | while IFS= read -r line || [ -n "$line" ]; do
+    out="" && IFS=, read -r -a parts <<<"$line"
+    for f in ${parts[@]+"${parts[@]}"}; do
+      case "$f" in src=[A-Za-z]:* | dest=[A-Za-z]:*) f="${f%%=*}=$(wslpath -a "${f#*=}")" ;; esac
+      out="${out:+$out,}$f"
+    done
+    printf '%s\n' "$out"
+  done
+}
+KFG_SECRETS="$(wsl_paths "${KFG_SECRETS:-}")"
+KFG_OUTPUT="$(wsl_paths "${KFG_OUTPUT:-}")"
+KFG_CACHE_FROM="$(wsl_paths "${KFG_CACHE_FROM:-}")"
+KFG_CACHE_TO="$(wsl_paths "${KFG_CACHE_TO:-}")"
+
 nl=$'\n'
 args=(build --standalone)
 

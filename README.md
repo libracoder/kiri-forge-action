@@ -111,6 +111,7 @@ yourself in later steps.
 | `args` | Any other `kfg build` arguments, one per line. | |
 | `install-dir` | Folder to install `kfg` into. | `/usr/local/bin` |
 | `sandbox-setup` | On Ubuntu, load the AppArmor profile the build sandbox needs. | `true` |
+| `wsl-distro` | On a Windows runner, the WSL 2 distro to install `kfg` in and build in. | |
 
 ## Outputs
 
@@ -139,7 +140,7 @@ In the Dockerfile: `RUN --mount=type=secret,id=npm npm ci`.
 
 | | Linux | macOS | Windows |
 |---|:---:|:---:|:---:|
-| **Status** | **100% supported** | **Partial, open issues** | Not yet |
+| **Status** | **100% supported** | **Partial, open issues** | **Through WSL 2** |
 | Install `kfg` | ✅ | ✅ | |
 | Build a Dockerfile with no `RUN` step | ✅ | ✅ | |
 | Build a Dockerfile with `RUN` steps | ✅ | needs Kiri | |
@@ -176,9 +177,32 @@ Linux. Each gap has an issue anyone can pick up:
 Until those close, build on a Linux runner: the image is a Linux image either
 way.
 
-### Windows: not yet
+### Windows: through WSL 2
 
-Kiri Forge has no Windows build. Use a Linux runner.
+Kiri Forge has no Windows build, so on a Windows runner the action builds
+inside a WSL 2 distro. Name the distro and the rest is the same:
+
+```yaml
+- uses: libracoder/kiri-forge-action@v1
+  with:
+    wsl-distro: Ubuntu-24.04
+    tags: app:ci
+    output: type=oci,dest=app.tar
+```
+
+The action installs `kfg` in that distro and runs the build there. Windows
+paths for the context, the Dockerfile, secrets files and output files are
+turned into WSL paths for you, and secrets read from environment variables are
+passed across. The distro needs `curl`, `gpgv` and `tar`.
+
+Two things to know:
+
+- `kfg` lives inside the distro, so later Windows steps call it with
+  `wsl.exe -d <distro> -- kfg ...`.
+- A context on the Windows drive is slower to read than one inside the distro.
+  With thousands of small files, expect several times slower.
+
+Without `wsl-distro`, the action stops on Windows and says so.
 
 ## How the download is checked
 

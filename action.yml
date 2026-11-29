@@ -71,6 +71,9 @@ inputs:
   sandbox-setup:
     description: On Ubuntu runners, give Kiri Forge the AppArmor profile its build sandbox needs.
     default: "true"
+  wsl-distro:
+    description: On a Windows runner, the WSL 2 distro to install kfg in and build in. Leave empty elsewhere.
+    default: ""
 
 outputs:
   version:
@@ -90,6 +93,7 @@ runs:
         KFG_VERSION: ${{ inputs.version }}
         KFG_INSTALL_DIR: ${{ inputs.install-dir }}
         KFG_SANDBOX_SETUP: ${{ inputs.sandbox-setup }}
+        KFG_WSL_DISTRO: ${{ inputs.wsl-distro }}
         KFG_ACTION_PATH: ${{ github.action_path }}
       run: bash "$KFG_ACTION_PATH/install.sh"
 
@@ -116,5 +120,7 @@ runs:
         KFG_NO_CACHE: ${{ inputs.no-cache }}
         KFG_PULL: ${{ inputs.pull }}
         KFG_ARGS: ${{ inputs.args }}
+        KFG_WSL_DISTRO: ${{ inputs.wsl-distro }}
+        KFG_INSTALL_DIR: ${{ inputs.install-dir }}
         KFG_ACTION_PATH: ${{ github.action_path }}
       run: bash "$KFG_ACTION_PATH/build.sh"
