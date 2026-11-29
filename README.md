@@ -150,7 +150,7 @@ In the Dockerfile: `RUN --mount=type=secret,id=npm npm ci`.
 | Build args, target stage, build secrets | ✅ | ✅ | ✅ |
 | SSH agent | ✅ | ✅ needs Kiri, with `load` only | |
 | More than one platform, no `RUN` step | ✅ | ✅ | |
-| More than one platform, `RUN` steps for another processor | ✅ | ❌ [#3](https://github.com/libracoder/kiri-forge-action/issues/3) | |
+| More than one platform, `RUN` steps for another processor | ✅ | ✅ needs Kiri and Kiri Forge 0.1.1 | |
 
 An empty cell has not been run yet.
 
@@ -166,7 +166,7 @@ Forge's build sandbox needs. The action loads an AppArmor profile that allows
 it for Kiri Forge alone and leaves the system-wide setting as it is. Set
 `sandbox-setup: false` to skip that, for example when the job runs as root.
 
-### macOS: works with Kiri, two things open
+### macOS: works with Kiri, one thing open
 
 A `RUN` step runs Linux commands, and a Mac has no Linux kernel, so on a Mac
 Kiri Forge runs those steps in [Kiri](https://runkiri.com). With Kiri running
@@ -184,15 +184,18 @@ runner, or a Linux runner.
 builds it runs itself, so when you set `ssh`, the action sends the build to
 Kiri and prints a line saying so. This was run with `load: true` and works.
 
-Two things are not finished on a Mac, tracked in [#3](https://github.com/libracoder/kiri-forge-action/issues/3):
+**`RUN` steps for another processor** work from Kiri Forge 0.1.1. On an Apple
+silicon Mac, `platforms: linux/amd64` runs its `RUN` steps in Kiri's Linux VM,
+and `linux/amd64,linux/arm64` builds both. Older versions stop with
+`unsupported feature in standalone mode`. This was run with Kiri on a build of
+the fix, before 0.1.1 was published.
+
+One thing is not finished on a Mac, tracked in [#3](https://github.com/libracoder/kiri-forge-action/issues/3):
 
 - **`ssh` together with `push`, `output`, the cache inputs or `platforms`.**
-  Not run yet. Kiri Forge 0.1.0 is expected to build by itself in those cases,
-  where the agent does not reach the step; the action prints a warning.
-- **`RUN` steps for another processor.** Building `linux/amd64` on an Apple
-  silicon Mac stops with `unsupported feature in standalone mode`. A
-  Dockerfile with no `RUN` step builds for both. A fix is in review in
-  [Kiri Forge](https://github.com/libracoder/kiri-forge/pull/22).
+  Not run yet. Kiri Forge is expected to build by itself in those cases, where
+  it cannot pass the agent to the step. From 0.1.1 it stops with a sentence
+  saying so; the action prints a warning first.
 
 A Mac with no `gpg` is fine: the action then checks the download against
 Kiri's Apple Developer ID.
