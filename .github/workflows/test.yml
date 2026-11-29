@@ -147,7 +147,10 @@ jobs:
           done
           echo "the registry did not start"; exit 1
 
-      - name: Build one stage with a build arg and a secret
+      - name: Write a secret to a file
+        run: printf 's3cret-from-file' > "$RUNNER_TEMP/token"
+
+      - name: Build one stage with a build arg and two secrets
         uses: ./
         env:
           BUILD_TOKEN: s3cret-from-env
@@ -160,18 +163,20 @@ jobs:
             GREETING=hello from a build arg
           secrets: |
             id=token,env=BUILD_TOKEN
+            id=filetoken,src=${{ runner.temp }}/token
 
       - name: The arg and the secret reached the build, and the secret is not in the image
         run: |
           out="$(docker run --rm forge-action-options:ci)"
           echo "$out"
           echo "$out" | grep -q "hello from a build arg"
-          echo "$out" | grep -q secret-ok
+          echo "$out" | grep -q "^secret-ok"
+          echo "$out" | grep -q file-secret-ok
           if docker run --rm forge-action-options:ci ls /unused 2>/dev/null; then
             echo "the unused stage was built into the image"; exit 1
           fi
           docker save forge-action-options:ci > options.tar
-          if grep -a -q s3cret-from-env options.tar; then
+          if grep -a -q -e s3cret-from-env -e s3cret-from-file options.tar; then
             echo "the secret is in the image"; exit 1
           fi
 
@@ -192,6 +197,120 @@ jobs:
             http://localhost:5000/v2/forge-action-multi/manifests/1 | tee index.json
           grep -q '"amd64"' index.json
           grep -q '"arm64"' index.json
+
+  ssh:
+    name: an SSH agent reaches the build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Start an SSH agent with a throwaway key
+        run: |
+          eval "$(ssh-agent -s)"
+          ssh-keygen -q -t ed25519 -N '' -C forge-action-test-key -f "$RUNNER_TEMP/key"
+          ssh-add "$RUNNER_TEMP/key"
+          echo "SSH_AUTH_SOCK=$SSH_AUTH_SOCK" >> "$GITHUB_ENV"
+
+      - name: Build with the agent exposed
+        uses: ./
+        with:
+          tags: forge-action-ssh:ci
+          context: test/ssh
+          load: true
+          ssh: default
+
+      - name: The build saw the key, and the key is not in the image
+        run: |
+          docker run --rm forge-action-ssh:ci | grep -q ssh-ok
+          docker save forge-action-ssh:ci > ssh.tar
+          if grep -a -q "OPENSSH PRIVATE KEY" ssh.tar; then
+            echo "a private key is in the image"; exit 1
+          fi
+
+  emulated:
+    name: two platforms with RUN steps, one emulated
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Register an arm64 emulator
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
+      - name: Start a throwaway registry
+        run: |
+          for image in mirror.gcr.io/library/registry:2 public.ecr.aws/docker/library/registry:2 registry:2; do
+            if docker run -d --name registry -p 5000:5000 "$image"; then break; fi
+            docker rm -f registry 2>/dev/null || true
+          done
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:5000/v2/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          echo "the registry did not start"; exit 1
+
+      - name: Build for amd64 and arm64 and push
+        uses: ./
+        with:
+          tags: localhost:5000/forge-action-emulated:1
+          context: test/hello
+          platforms: linux/amd64,linux/arm64
+          push: true
+          args: |
+            --insecure-registry
+            localhost:5000
+
+      - name: Each platform's image runs and is the right kind
+        run: |
+          for arch in amd64 arm64; do
+            docker run --rm --platform "linux/$arch" localhost:5000/forge-action-emulated:1 | grep -q hello-from-forge
+          done
+          test "$(docker run --rm --platform linux/amd64 localhost:5000/forge-action-emulated:1 uname -m)" = x86_64
+          test "$(docker run --rm --platform linux/arm64 localhost:5000/forge-action-emulated:1 uname -m)" = aarch64
+
+  ghcr:
+    name: push to ghcr.io with a login
+    # A pull request from a fork gets a read-only token, so it cannot push.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}/ci
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Log in to ghcr.io
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+
+      - name: Build, push and write the cache
+        uses: ./
+        with:
+          tags: |
+            ${{ env.IMAGE }}:ci
+            ${{ env.IMAGE }}:latest
+          context: test/hello
+          push: true
+          cache-registry: ${{ env.IMAGE }}:cache
+
+      - name: Pull the image back and run it
+        run: |
+          docker pull "$IMAGE:ci"
+          docker run --rm "$IMAGE:ci" | grep -q hello-from-forge
+          docker pull "$IMAGE:latest"
+
+      - name: An empty store rebuilds from the cache in ghcr.io
+        run: |
+          kfg prune -a
+          kfg build --standalone --progress plain -t "$IMAGE:ci" \
+            --cache-from "type=registry,ref=$IMAGE:cache" \
+            --push test/hello 2>&1 | tee rebuild.log
+          grep -q CACHED rebuild.log
 
   refuses:
     name: bad input is refused
