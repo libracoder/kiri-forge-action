@@ -138,17 +138,21 @@ In the Dockerfile: `RUN --mount=type=secret,id=npm npm ci`.
 
 ## Platform support
 
-| | Linux | macOS | Windows |
+| | Linux | macOS with Kiri | Windows |
 |---|:---:|:---:|:---:|
-| **Status** | **100% supported** | **Partial, open issues** | **Through WSL 2** |
-| Install `kfg` | ✅ | ✅ | |
-| Build a Dockerfile with no `RUN` step | ✅ | ✅ | |
-| Build a Dockerfile with `RUN` steps | ✅ | needs Kiri | |
-| Push to a registry, with a login (ghcr.io) | ✅ | not tested yet | |
-| Cache in a registry | ✅ | not tested yet | |
-| Load the image to run it (`load: true`) | ✅ | needs Kiri | |
-| Build args, target stage, build secrets, SSH agent | ✅ | not tested yet | |
-| More than one platform in one build, emulated `RUN` steps included | ✅ | not tested yet | |
+| **Status** | **100% supported** | **Most of it, two open issues** | **Through WSL 2** |
+| Install `kfg` | ✅ | ✅ | ✅ |
+| Build a Dockerfile with no `RUN` step | ✅ | ✅ | ✅ |
+| Build a Dockerfile with `RUN` steps | ✅ | ✅ needs Kiri | ✅ |
+| Load the image to run it (`load: true`) | ✅ | ✅ needs Kiri | ✅ |
+| Push to a registry, with a login | ✅ | ✅ | ✅ |
+| Cache in a registry | ✅ | ✅ | ✅ |
+| Build args, target stage, build secrets | ✅ | ✅ | ✅ |
+| SSH agent | ✅ | ❌ [#3](https://github.com/libracoder/kiri-forge-action/issues/3) | |
+| More than one platform, no `RUN` step | ✅ | ✅ | |
+| More than one platform, `RUN` steps for another processor | ✅ | ❌ [#3](https://github.com/libracoder/kiri-forge-action/issues/3) | |
+
+An empty cell has not been run yet.
 
 ### Linux: 100% supported
 
@@ -162,20 +166,30 @@ Forge's build sandbox needs. The action loads an AppArmor profile that allows
 it for Kiri Forge alone and leaves the system-wide setting as it is. Set
 `sandbox-setup: false` to skip that, for example when the job runs as root.
 
-### macOS: partial, with open issues
+### macOS: works with Kiri, two open issues
 
-Installing works, and so does any Dockerfile without a `RUN` step. The rest is
-not finished, and it does not all need to be before you use the action on
-Linux. Each gap has an issue anyone can pick up:
+A `RUN` step runs Linux commands, and a Mac has no Linux kernel, so on a Mac
+Kiri Forge runs those steps in [Kiri](https://runkiri.com). With Kiri running
+on the Mac, the action builds, loads, pushes, caches and passes secrets the
+same as on Linux. Each ✅ in the macOS column was run on an Apple silicon Mac
+with Kiri 0.3.0-rc.2.
 
-| Open on macOS | Why | Issue |
-|---|---|:---:|
-| `RUN` steps | A `RUN` step runs Linux commands, and a Mac has no Linux kernel. Kiri Forge hands those steps to an engine on the machine (OrbStack, Docker Desktop, Colima, Rancher Desktop or Kiri). Hosted Mac runners have none; your own Mac runner with an engine should work and has no test yet. | [#1](https://github.com/libracoder/kiri-forge-action/issues/1) |
-| `load: true` | Needs Docker on the runner, for the same reason. | [#2](https://github.com/libracoder/kiri-forge-action/issues/2) |
-| Push, cache, secrets, multi-platform | Not run on a Mac runner yet. They may simply work. | [#3](https://github.com/libracoder/kiri-forge-action/issues/3) |
+Without Kiri, a Dockerfile with no `RUN` step still builds, and one with a
+`RUN` step stops with `running RUN steps without a Kiri or Docker engine
+requires Linux namespaces`. GitHub's hosted Mac runners are in that position:
+they cannot start the virtual machine Kiri needs. Use your own Mac as the
+runner, or a Linux runner.
 
-Until those close, build on a Linux runner: the image is a Linux image either
-way.
+Two things do not work on a Mac yet, both tracked in [#3](https://github.com/libracoder/kiri-forge-action/issues/3):
+
+- **The SSH agent.** The build is told where the agent's socket is, but the
+  socket is not there, so `RUN --mount=type=ssh` fails.
+- **`RUN` steps for another processor.** Building `linux/amd64` on an Apple
+  silicon Mac stops with `unsupported feature in standalone mode`. A
+  Dockerfile with no `RUN` step builds for both.
+
+A Mac with no `gpg` is fine: the action then checks the download against
+Kiri's Apple Developer ID.
 
 ### Windows: through WSL 2
 

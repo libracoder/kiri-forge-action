@@ -7,6 +7,8 @@ set -euo pipefail
 # The key that signs every Kiri Forge release's SHA256SUMS.
 KEY_FINGERPRINT="900CB63F75328B627AF5549353263AE758141A6B"
 REPO_URL="https://github.com/libracoder/kiri-forge"
+# Kiri's Apple Developer ID. The macOS builds are signed with it and notarised.
+APPLE_REQUIREMENT='anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "Z44N5GDT9Q"'
 
 say() { printf '%s\n' "$*"; }
 die() { printf '::error title=Kiri Forge::%s\n' "$*"; exit 1; }
@@ -56,15 +58,22 @@ fetch "$base/SHA256SUMS" "$work/SHA256SUMS" || die "Kiri Forge $version has no S
 fetch "$base/SHA256SUMS.asc" "$work/SHA256SUMS.asc" || die "Kiri Forge $version has no signature for SHA256SUMS."
 
 # 1. SHA256SUMS must be signed by the Kiri release key that ships with this action.
+apple_check=""
+status=""
 if command -v gpgv >/dev/null 2>&1; then
   status="$(gpgv --keyring "$here/keys/kiri-releases.gpg" --status-fd 1 "$work/SHA256SUMS.asc" "$work/SHA256SUMS" 2>/dev/null || true)"
 elif command -v gpg >/dev/null 2>&1; then
   status="$(gpg --batch --no-default-keyring --keyring "$here/keys/kiri-releases.gpg" --status-fd 1 --verify "$work/SHA256SUMS.asc" "$work/SHA256SUMS" 2>/dev/null || true)"
+elif [ "$os" = darwin ] && command -v codesign >/dev/null 2>&1; then
+  # A Mac without gpg: check the program itself against Kiri's Apple Developer ID, below.
+  apple_check=1
 else
-  die "gpgv is needed to check the download's signature and is not on this runner."
+  die "gpgv is needed to check the download's signature and is not on this runner. Install it first, for example with: sudo apt-get install -y gpgv"
 fi
-printf '%s\n' "$status" | grep -q "^\[GNUPG:\] VALIDSIG $KEY_FINGERPRINT " \
-  || die "The checksum file for Kiri Forge $version is not signed by the Kiri release key. Nothing was installed."
+if [ -z "$apple_check" ]; then
+  printf '%s\n' "$status" | grep -q "^\[GNUPG:\] VALIDSIG $KEY_FINGERPRINT " \
+    || die "The checksum file for Kiri Forge $version is not signed by the Kiri release key. Nothing was installed."
+fi
 
 # 2. The download must match the signed checksum.
 want="$(awk -v f="$file" '$2 == f || $2 == "*" f { print $1 }' "$work/SHA256SUMS" | head -n 1)"
@@ -75,9 +84,14 @@ else
   got="$(shasum -a 256 "$work/$file" | awk '{ print $1 }')"
 fi
 [ "$got" = "$want" ] || die "The download does not match its signed checksum. Nothing was installed."
-say "Signature and checksum are good."
-
 tar -xzf "$work/$file" -C "$work" kiri-forge
+if [ -n "$apple_check" ]; then
+  codesign --verify --strict -R="$APPLE_REQUIREMENT" "$work/kiri-forge" 2>/dev/null \
+    || die "This Mac has no gpg, and the download is not signed with Kiri's Apple Developer ID. Nothing was installed."
+  say "No gpg on this Mac, so the program was checked against Kiri's Apple Developer ID. Checksum is good."
+else
+  say "Signature and checksum are good."
+fi
 
 # 3. Put it on the PATH.
 as_root=""
