@@ -32,7 +32,7 @@ jobs:
     env:
       IMAGE: ghcr.io/${{ github.repository }}   # must be lower case
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Log in to the registry
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
