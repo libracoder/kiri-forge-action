@@ -111,6 +111,7 @@ yourself in later steps.
 | `args` | Any other `kfg build` arguments, one per line. | |
 | `install-dir` | Folder to install `kfg` into. | `/usr/local/bin` |
 | `sandbox-setup` | On Ubuntu, load the AppArmor profile the build sandbox needs. | `true` |
+| `wsl-distro` | On a Windows runner, the WSL 2 distro to install `kfg` in and build in. | |
 
 ## Outputs
 
@@ -137,17 +138,21 @@ In the Dockerfile: `RUN --mount=type=secret,id=npm npm ci`.
 
 ## Platform support
 
-| | Linux | macOS | Windows |
+| | Linux | macOS with Kiri | Windows |
 |---|:---:|:---:|:---:|
-| **Status** | **100% supported** | **Partial, open issues** | Not yet |
-| Install `kfg` | ✅ | ✅ | |
-| Build a Dockerfile with no `RUN` step | ✅ | ✅ | |
-| Build a Dockerfile with `RUN` steps | ✅ | needs Kiri | |
-| Push to a registry, with a login (ghcr.io) | ✅ | not tested yet | |
-| Cache in a registry | ✅ | not tested yet | |
-| Load the image to run it (`load: true`) | ✅ | needs Kiri | |
-| Build args, target stage, build secrets, SSH agent | ✅ | not tested yet | |
-| More than one platform in one build, emulated `RUN` steps included | ✅ | not tested yet | |
+| **Status** | **100% supported** | **Most of it, two open issues** | **Through WSL 2** |
+| Install `kfg` | ✅ | ✅ | ✅ |
+| Build a Dockerfile with no `RUN` step | ✅ | ✅ | ✅ |
+| Build a Dockerfile with `RUN` steps | ✅ | ✅ needs Kiri | ✅ |
+| Load the image to run it (`load: true`) | ✅ | ✅ needs Kiri | ✅ |
+| Push to a registry, with a login | ✅ | ✅ | ✅ |
+| Cache in a registry | ✅ | ✅ | ✅ |
+| Build args, target stage, build secrets | ✅ | ✅ | ✅ |
+| SSH agent | ✅ | ❌ [#3](https://github.com/libracoder/kiri-forge-action/issues/3) | |
+| More than one platform, no `RUN` step | ✅ | ✅ | |
+| More than one platform, `RUN` steps for another processor | ✅ | ❌ [#3](https://github.com/libracoder/kiri-forge-action/issues/3) | |
+
+An empty cell has not been run yet.
 
 ### Linux: 100% supported
 
@@ -161,24 +166,57 @@ Forge's build sandbox needs. The action loads an AppArmor profile that allows
 it for Kiri Forge alone and leaves the system-wide setting as it is. Set
 `sandbox-setup: false` to skip that, for example when the job runs as root.
 
-### macOS: partial, with open issues
+### macOS: works with Kiri, two open issues
 
-Installing works, and so does any Dockerfile without a `RUN` step. The rest is
-not finished, and it does not all need to be before you use the action on
-Linux. Each gap has an issue anyone can pick up:
+A `RUN` step runs Linux commands, and a Mac has no Linux kernel, so on a Mac
+Kiri Forge runs those steps in [Kiri](https://runkiri.com). With Kiri running
+on the Mac, the action builds, loads, pushes, caches and passes secrets the
+same as on Linux. Each ✅ in the macOS column was run on an Apple silicon Mac
+with Kiri 0.3.0-rc.2.
 
-| Open on macOS | Why | Issue |
-|---|---|:---:|
-| `RUN` steps | A `RUN` step runs Linux commands, and a Mac has no Linux kernel. Kiri Forge hands those steps to an engine on the machine (OrbStack, Docker Desktop, Colima, Rancher Desktop or Kiri). Hosted Mac runners have none; your own Mac runner with an engine should work and has no test yet. | [#1](https://github.com/libracoder/kiri-forge-action/issues/1) |
-| `load: true` | Needs Docker on the runner, for the same reason. | [#2](https://github.com/libracoder/kiri-forge-action/issues/2) |
-| Push, cache, secrets, multi-platform | Not run on a Mac runner yet. They may simply work. | [#3](https://github.com/libracoder/kiri-forge-action/issues/3) |
+Without Kiri, a Dockerfile with no `RUN` step still builds, and one with a
+`RUN` step stops with `running RUN steps without a Kiri or Docker engine
+requires Linux namespaces`. GitHub's hosted Mac runners are in that position:
+they cannot start the virtual machine Kiri needs. Use your own Mac as the
+runner, or a Linux runner.
 
-Until those close, build on a Linux runner: the image is a Linux image either
-way.
+Two things do not work on a Mac yet, both tracked in [#3](https://github.com/libracoder/kiri-forge-action/issues/3):
 
-### Windows: not yet
+- **The SSH agent.** The build is told where the agent's socket is, but the
+  socket is not there, so `RUN --mount=type=ssh` fails.
+- **`RUN` steps for another processor.** Building `linux/amd64` on an Apple
+  silicon Mac stops with `unsupported feature in standalone mode`. A
+  Dockerfile with no `RUN` step builds for both.
 
-Kiri Forge has no Windows build. Use a Linux runner.
+A Mac with no `gpg` is fine: the action then checks the download against
+Kiri's Apple Developer ID.
+
+### Windows: through WSL 2
+
+Kiri Forge has no Windows build, so on a Windows runner the action builds
+inside a WSL 2 distro. Name the distro and the rest is the same:
+
+```yaml
+- uses: libracoder/kiri-forge-action@v1
+  with:
+    wsl-distro: Ubuntu-24.04
+    tags: app:ci
+    output: type=oci,dest=app.tar
+```
+
+The action installs `kfg` in that distro and runs the build there. Windows
+paths for the context, the Dockerfile, secrets files and output files are
+turned into WSL paths for you, and secrets read from environment variables are
+passed across. The distro needs `curl`, `gpgv` and `tar`.
+
+Two things to know:
+
+- `kfg` lives inside the distro, so later Windows steps call it with
+  `wsl.exe -d <distro> -- kfg ...`.
+- A context on the Windows drive is slower to read than one inside the distro.
+  With thousands of small files, expect several times slower.
+
+Without `wsl-distro`, the action stops on Windows and says so.
 
 ## How the download is checked
 

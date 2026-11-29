@@ -320,6 +320,47 @@ jobs:
             --push test/hello 2>&1 | tee rebuild.log
           grep -q CACHED rebuild.log
 
+  windows:
+    name: Windows runner, building in WSL 2
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up a WSL 2 distro
+        uses: Vampire/setup-wsl@v7.2.0
+        with:
+          distribution: Ubuntu-24.04
+          wsl-version: 2
+          additional-packages: curl ca-certificates gpgv tar
+
+      - name: Without wsl-distro the action says what to do
+        id: plain
+        continue-on-error: true
+        uses: ./
+
+      - name: Build a Dockerfile with a RUN step, in the distro, to a file on Windows
+        id: forge
+        uses: ./
+        with:
+          wsl-distro: Ubuntu-24.04
+          tags: forge-action-windows:ci
+          context: test/hello
+          output: type=oci,dest=hello.tar
+
+      - name: The refusal, the file and the image ID are right
+        shell: bash
+        env:
+          PLAIN: ${{ steps.plain.outcome }}
+          VERSION: ${{ steps.forge.outputs.version }}
+          IMAGEID: ${{ steps.forge.outputs.imageid }}
+        run: |
+          test "$PLAIN" = failure
+          test -s hello.tar
+          tar -tf hello.tar | grep -q index.json
+          echo "kfg $VERSION built $IMAGEID"
+          test -n "$VERSION"
+          test -n "$IMAGEID"
+
   refuses:
     name: bad input is refused
     runs-on: ubuntu-24.04
