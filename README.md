@@ -194,8 +194,9 @@ One thing is not finished on a Mac, tracked in [#3](https://github.com/libracode
 
 - **`ssh` together with `push`, `output`, the cache inputs or `platforms`.**
   Not run yet. Kiri Forge is expected to build by itself in those cases, where
-  it cannot pass the agent to the step. From 0.1.1 it stops with a sentence
-  saying so; the action prints a warning first.
+  it cannot pass the agent to the step. From 0.1.1 it is expected to stop
+  with a sentence saying so, as a standalone build does; the action prints a
+  warning first.
 
 A Mac with no `gpg` is fine: the action then checks the download against
 Kiri's Apple Developer ID.
