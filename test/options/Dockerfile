@@ -1,4 +1,4 @@
-FROM public.ecr.aws/docker/library/alpine:3.21 AS base
+FROM mirror.gcr.io/library/alpine:3.21 AS base
 ARG GREETING=unset
 RUN echo "$GREETING" > /greeting
 
