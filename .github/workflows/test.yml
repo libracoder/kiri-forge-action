@@ -4,6 +4,10 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # Every six hours, so a new Kiri Forge release or a change on the runners shows up
+  # here before it shows up in someone's build.
+  schedule:
+    - cron: "17 */6 * * *"
 
 permissions:
   contents: read
