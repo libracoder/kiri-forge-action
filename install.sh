@@ -161,8 +161,11 @@ knob=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
 apparmor_path_re='^/[A-Za-z0-9._/-]*$'
 if [ "$os" = linux ] && truthy "${KFG_SANDBOX_SETUP:-true}" && [ "$(id -u)" != 0 ] \
   && [ -r "$knob" ] && [ "$(cat "$knob")" = 1 ]; then
-  if ! [[ $dest =~ $apparmor_path_re ]]; then
-    warn "install-dir \"$dest\" is not an absolute path made only of letters, digits and . _ / -, so no AppArmor profile was written. RUN steps may be refused; see the Ubuntu note in the Kiri Forge README."
+  plain_path=1
+  [[ $dest =~ $apparmor_path_re ]] || plain_path=""
+  case "$dest/" in *//* | */../* | */./*) plain_path="" ;; esac
+  if [ -z "$plain_path" ]; then
+    warn "install-dir \"$dest\" is not a plain absolute path (letters, digits and . _ / -, with no empty, . or .. parts and no slash at the end), so no AppArmor profile was written. RUN steps may be refused; see the Ubuntu note in the Kiri Forge README."
   elif command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null && command -v apparmor_parser >/dev/null 2>&1; then
     sudo tee /etc/apparmor.d/kiri-forge >/dev/null <<EOF
 abi <abi/4.0>,

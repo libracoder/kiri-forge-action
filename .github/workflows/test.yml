@@ -263,11 +263,15 @@ jobs:
           docker save forge-action-ssh:ci > ssh.tar
           # Look for this key's own bytes. The words "OPENSSH PRIVATE KEY" are no
           # use: the OpenSSH programs in the image carry them as a constant.
-          body="$(sed -n 2p "$RUNNER_TEMP/key")"
-          test -n "$body"
-          if grep -a -q -F "$body" ssh.tar; then
-            echo "the private key is in the image"; exit 1
-          fi
+          # Line 2 of the key file is the same for every key of this kind; the
+          # key's own bytes start on line 3 (public part) and line 4 (private part).
+          for n in 3 4; do
+            body="$(sed -n "${n}p" "$RUNNER_TEMP/key")"
+            test -n "$body"
+            if grep -a -q -F "$body" ssh.tar; then
+              echo "the key is in the image"; exit 1
+            fi
+          done
           # A saved image can hold compressed layers, which grep cannot see into. Look at
           # the flattened filesystem, the history and the image config as well.
           docker create --name forge-ssh-export forge-action-ssh:ci >/dev/null
