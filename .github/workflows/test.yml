@@ -223,8 +223,12 @@ jobs:
         run: |
           docker run --rm forge-action-ssh:ci | grep -q ssh-ok
           docker save forge-action-ssh:ci > ssh.tar
-          if grep -a -q "OPENSSH PRIVATE KEY" ssh.tar; then
-            echo "a private key is in the image"; exit 1
+          # Look for this key's own bytes. The words "OPENSSH PRIVATE KEY" are no
+          # use: the OpenSSH programs in the image carry them as a constant.
+          body="$(sed -n 2p "$RUNNER_TEMP/key")"
+          test -n "$body"
+          if grep -a -q -F "$body" ssh.tar; then
+            echo "the private key is in the image"; exit 1
           fi
 
   emulated:
