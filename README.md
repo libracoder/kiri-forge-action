@@ -121,7 +121,7 @@ In the Dockerfile: `RUN --mount=type=secret,id=npm npm ci`.
 
 | | Linux | macOS | Windows |
 |---|:---:|:---:|:---:|
-| **Status** | **Full support** | **Partial** | Not yet |
+| **Status** | **100% supported** | **Partial, open issues** | Not yet |
 | Install `kfg` | ✅ | ✅ | |
 | Build a Dockerfile with no `RUN` step | ✅ | ✅ | |
 | Build a Dockerfile with `RUN` steps | ✅ | needs an engine | |
@@ -131,7 +131,7 @@ In the Dockerfile: `RUN --mount=type=secret,id=npm npm ci`.
 | Build args, target stage, build secrets | ✅ | not tested yet | |
 | More than one platform in one build | ✅ | not tested yet | |
 
-### Linux: full support
+### Linux: 100% supported
 
 Everything Kiri Forge does works on Linux runners, on x86_64 and arm64, hosted
 or your own. This is where container images are built, and it is where every
@@ -143,23 +143,20 @@ Forge's build sandbox needs. The action loads an AppArmor profile that allows
 it for Kiri Forge alone and leaves the system-wide setting as it is. Set
 `sandbox-setup: false` to skip that, for example when the job runs as root.
 
-### macOS: partial, and open for help
+### macOS: partial, with open issues
 
 Installing works, and so does any Dockerfile without a `RUN` step. The rest is
-not finished. If you use Mac runners, these are good pieces to pick up:
+not finished, and it does not all need to be before you use the action on
+Linux. Each gap has an issue anyone can pick up:
 
-- **`RUN` steps.** A `RUN` step runs Linux commands, and a Mac has no Linux
-  kernel. Kiri Forge hands those steps to a Linux container engine on the
-  machine: OrbStack, Docker Desktop, Colima, Rancher Desktop or Kiri. GitHub's
-  hosted Mac runners come with none, and the Apple silicon ones cannot start
-  the virtual machine an engine needs. On your own Mac runner with an engine
-  running this should work today; it has no test yet.
-- **`load: true`** needs Docker on the runner, for the same reason.
-- **Pushing, caching, secrets and multi-platform builds** have not been run on
-  a Mac runner. They may simply work; nobody has checked.
+| Open on macOS | Why | Issue |
+|---|---|:---:|
+| `RUN` steps | A `RUN` step runs Linux commands, and a Mac has no Linux kernel. Kiri Forge hands those steps to an engine on the machine (OrbStack, Docker Desktop, Colima, Rancher Desktop or Kiri). Hosted Mac runners have none; your own Mac runner with an engine should work and has no test yet. | [#1](https://github.com/libracoder/kiri-forge-action/issues/1) |
+| `load: true` | Needs Docker on the runner, for the same reason. | [#2](https://github.com/libracoder/kiri-forge-action/issues/2) |
+| Push, cache, secrets, multi-platform | Not run on a Mac runner yet. They may simply work. | [#3](https://github.com/libracoder/kiri-forge-action/issues/3) |
 
-Found a gap or closed one? [Open an issue or a pull request](https://github.com/libracoder/kiri-forge-action/issues).
-Until then, build on a Linux runner: the image is a Linux image either way.
+Until those close, build on a Linux runner: the image is a Linux image either
+way.
 
 ### Windows: not yet
 
