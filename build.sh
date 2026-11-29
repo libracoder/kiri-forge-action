@@ -51,6 +51,12 @@ KFG_CACHE_TO="$(wsl_paths "${KFG_CACHE_TO:-}")"
 
 nl=$'\n'
 args=(build --standalone)
+# On a Mac, only Kiri's engine forwards the SSH agent to a RUN step, so a
+# build that asks for it is sent to Kiri rather than run standalone.
+if [ "$(uname -s)" = Darwin ] && [ -n "$(lines "${KFG_SSH:-}")" ]; then
+  args=(build)
+  echo "Sending the build to Kiri so the SSH agent can be forwarded."
+fi
 
 while IFS= read -r tag; do
   args+=(-t "$tag")
