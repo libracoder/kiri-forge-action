@@ -51,6 +51,19 @@ KFG_CACHE_TO="$(wsl_paths "${KFG_CACHE_TO:-}")"
 
 nl=$'\n'
 args=(build --standalone)
+# On a Mac, Kiri forwards the SSH agent to a RUN step for builds it runs itself,
+# so a build that asks for the agent is sent to Kiri rather than run standalone.
+# Kiri Forge still builds by itself when the same build pushes, writes a file,
+# uses the cache inputs or names platforms; say so instead of promising the agent.
+if [ "$(uname -s)" = Darwin ] && [ -n "$(lines "${KFG_SSH:-}")" ]; then
+  args=(build)
+  if truthy "${KFG_PUSH:-false}" || [ -n "${KFG_OUTPUT:-}" ] || [ -n "${KFG_PLATFORMS:-}" ] \
+    || [ -n "${KFG_CACHE_REGISTRY:-}" ] || [ -n "$(lines "${KFG_CACHE_FROM:-}")" ] || [ -n "$(lines "${KFG_CACHE_TO:-}")" ]; then
+    printf '::warning title=Kiri Forge::%s\n' "On a Mac the SSH agent reaches RUN steps only in a build that just loads the image. This build also pushes, writes a file, uses a cache or names platforms, so the agent may not be there."
+  else
+    echo "Sending the build to Kiri so the SSH agent can be forwarded."
+  fi
+fi
 
 while IFS= read -r tag; do
   args+=(-t "$tag")

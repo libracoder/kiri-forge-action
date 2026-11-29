@@ -140,7 +140,7 @@ In the Dockerfile: `RUN --mount=type=secret,id=npm npm ci`.
 
 | | Linux | macOS with Kiri | Windows |
 |---|:---:|:---:|:---:|
-| **Status** | **100% supported** | **Most of it, two open issues** | **Through WSL 2** |
+| **Status** | **100% supported** | **Nearly all of it** | **Through WSL 2** |
 | Install `kfg` | ✅ | ✅ | ✅ |
 | Build a Dockerfile with no `RUN` step | ✅ | ✅ | ✅ |
 | Build a Dockerfile with `RUN` steps | ✅ | ✅ needs Kiri | ✅ |
@@ -148,7 +148,7 @@ In the Dockerfile: `RUN --mount=type=secret,id=npm npm ci`.
 | Push to a registry, with a login | ✅ | ✅ | ✅ |
 | Cache in a registry | ✅ | ✅ | ✅ |
 | Build args, target stage, build secrets | ✅ | ✅ | ✅ |
-| SSH agent | ✅ | ❌ [#3](https://github.com/libracoder/kiri-forge-action/issues/3) | |
+| SSH agent | ✅ | ✅ needs Kiri, with `load` only | |
 | More than one platform, no `RUN` step | ✅ | ✅ | |
 | More than one platform, `RUN` steps for another processor | ✅ | ❌ [#3](https://github.com/libracoder/kiri-forge-action/issues/3) | |
 
@@ -166,7 +166,7 @@ Forge's build sandbox needs. The action loads an AppArmor profile that allows
 it for Kiri Forge alone and leaves the system-wide setting as it is. Set
 `sandbox-setup: false` to skip that, for example when the job runs as root.
 
-### macOS: works with Kiri, two open issues
+### macOS: works with Kiri, two things open
 
 A `RUN` step runs Linux commands, and a Mac has no Linux kernel, so on a Mac
 Kiri Forge runs those steps in [Kiri](https://runkiri.com). With Kiri running
@@ -180,13 +180,19 @@ requires Linux namespaces`. GitHub's hosted Mac runners are in that position:
 they cannot start the virtual machine Kiri needs. Use your own Mac as the
 runner, or a Linux runner.
 
-Two things do not work on a Mac yet, both tracked in [#3](https://github.com/libracoder/kiri-forge-action/issues/3):
+**The SSH agent on a Mac.** Kiri forwards the agent to a `RUN` step for
+builds it runs itself, so when you set `ssh`, the action sends the build to
+Kiri and prints a line saying so. This was run with `load: true` and works.
 
-- **The SSH agent.** The build is told where the agent's socket is, but the
-  socket is not there, so `RUN --mount=type=ssh` fails.
+Two things are not finished on a Mac, tracked in [#3](https://github.com/libracoder/kiri-forge-action/issues/3):
+
+- **`ssh` together with `push`, `output`, the cache inputs or `platforms`.**
+  Not run yet. Kiri Forge 0.1.0 is expected to build by itself in those cases,
+  where the agent does not reach the step; the action prints a warning.
 - **`RUN` steps for another processor.** Building `linux/amd64` on an Apple
   silicon Mac stops with `unsupported feature in standalone mode`. A
-  Dockerfile with no `RUN` step builds for both.
+  Dockerfile with no `RUN` step builds for both. A fix is in review in
+  [Kiri Forge](https://github.com/libracoder/kiri-forge/pull/22).
 
 A Mac with no `gpg` is fine: the action then checks the download against
 Kiri's Apple Developer ID.
