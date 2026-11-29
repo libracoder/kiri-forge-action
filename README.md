@@ -58,6 +58,24 @@ jobs:
 - run: docker run --rm app:ci ./run-tests.sh
 ```
 
+## Build for more than one platform
+
+```yaml
+- uses: docker/setup-qemu-action@v3      # only when the Dockerfile has RUN steps
+  with:
+    platforms: arm64
+
+- uses: libracoder/kiri-forge-action@v1
+  with:
+    tags: ghcr.io/${{ github.repository }}:${{ github.sha }}
+    platforms: linux/amd64,linux/arm64
+    push: true
+```
+
+The result is one image holding both. A `RUN` step for a processor other than
+the runner's own needs an emulator, which the first step registers. A
+Dockerfile with no `RUN` step needs nothing extra.
+
 ## Only install `kfg`
 
 Leave `tags` out and the action installs Kiri Forge and stops. Run `kfg`
@@ -125,11 +143,11 @@ In the Dockerfile: `RUN --mount=type=secret,id=npm npm ci`.
 | Install `kfg` | ✅ | ✅ | |
 | Build a Dockerfile with no `RUN` step | ✅ | ✅ | |
 | Build a Dockerfile with `RUN` steps | ✅ | needs an engine | |
-| Push to a registry | ✅ | not tested yet | |
+| Push to a registry, with a login (ghcr.io) | ✅ | not tested yet | |
 | Cache in a registry | ✅ | not tested yet | |
 | Load into Docker (`load: true`) | ✅ | needs Docker | |
-| Build args, target stage, build secrets | ✅ | not tested yet | |
-| More than one platform in one build | ✅ | not tested yet | |
+| Build args, target stage, build secrets, SSH agent | ✅ | not tested yet | |
+| More than one platform in one build, emulated `RUN` steps included | ✅ | not tested yet | |
 
 ### Linux: 100% supported
 
