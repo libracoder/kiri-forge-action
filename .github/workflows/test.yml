@@ -57,6 +57,26 @@ jobs:
           echo "image: $IMAGEID"
           test -n "$IMAGEID"
 
+  pinned:
+    name: a pinned version installs and reports it
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install 0.1.0
+        id: forge
+        uses: ./
+        with:
+          version: 0.1.0
+
+      - name: The output and kfg both say 0.1.0
+        env:
+          INSTALLED: ${{ steps.forge.outputs.version }}
+        run: |
+          test "$INSTALLED" = 0.1.0
+          kfg version
+          test "$(kfg version | head -n 1 | awk '{ print $2 }')" = 0.1.0
+
   build:
     name: build with RUN on ${{ matrix.os }}
     strategy:
@@ -183,6 +203,20 @@ jobs:
           if grep -a -q -e s3cret-from-env -e s3cret-from-file options.tar; then
             echo "the secret is in the image"; exit 1
           fi
+          # A saved image can hold compressed layers, which grep cannot see into. Look at
+          # the flattened filesystem, the history and the image config as well.
+          docker create --name forge-options-export forge-action-options:ci >/dev/null
+          docker export forge-options-export > options-fs.tar
+          docker rm forge-options-export >/dev/null
+          test -s options-fs.tar
+          if grep -a -q -e s3cret-from-env -e s3cret-from-file options-fs.tar; then
+            echo "the secret is in the image's files"; exit 1
+          fi
+          docker history --no-trunc forge-action-options:ci > options-history.txt
+          docker image inspect forge-action-options:ci > options-config.json
+          if grep -q -e s3cret-from-env -e s3cret-from-file options-history.txt options-config.json; then
+            echo "the secret is in the image's history or config"; exit 1
+          fi
 
       - name: Build for two platforms and push
         uses: ./
@@ -229,10 +263,28 @@ jobs:
           docker save forge-action-ssh:ci > ssh.tar
           # Look for this key's own bytes. The words "OPENSSH PRIVATE KEY" are no
           # use: the OpenSSH programs in the image carry them as a constant.
-          body="$(sed -n 2p "$RUNNER_TEMP/key")"
-          test -n "$body"
-          if grep -a -q -F "$body" ssh.tar; then
-            echo "the private key is in the image"; exit 1
+          # Line 2 of the key file is the same for every key of this kind; the
+          # key's own bytes start on line 3 (public part) and line 4 (private part).
+          for n in 3 4; do
+            body="$(sed -n "${n}p" "$RUNNER_TEMP/key")"
+            test -n "$body"
+            if grep -a -q -F "$body" ssh.tar; then
+              echo "the key is in the image"; exit 1
+            fi
+          done
+          # A saved image can hold compressed layers, which grep cannot see into. Look at
+          # the flattened filesystem, the history and the image config as well.
+          docker create --name forge-ssh-export forge-action-ssh:ci >/dev/null
+          docker export forge-ssh-export > ssh-fs.tar
+          docker rm forge-ssh-export >/dev/null
+          test -s ssh-fs.tar
+          if grep -a -q -F "$body" ssh-fs.tar; then
+            echo "the private key is in the image's files"; exit 1
+          fi
+          docker history --no-trunc forge-action-ssh:ci > ssh-history.txt
+          docker image inspect forge-action-ssh:ci > ssh-config.json
+          if grep -q -F "$body" ssh-history.txt ssh-config.json; then
+            echo "the private key is in the image's history or config"; exit 1
           fi
 
   emulated:
@@ -338,6 +390,17 @@ jobs:
         continue-on-error: true
         uses: ./
 
+      - name: Without wsl-distro the refusal says to set it
+        shell: bash
+        env:
+          KFG_ACTION_PATH: ${{ github.workspace }}
+        run: |
+          if out="$(bash ./install.sh 2>&1)"; then
+            echo "install.sh did not refuse"; exit 1
+          fi
+          echo "$out"
+          echo "$out" | grep -F "On Windows, set wsl-distro to build in a WSL 2 distro."
+
       - name: Build a Dockerfile with a RUN step, in the distro, to a file on Windows
         id: forge
         uses: ./
@@ -361,6 +424,38 @@ jobs:
           test -n "$VERSION"
           test -n "$IMAGEID"
 
+      - name: Write a secret to a file
+        shell: bash
+        run: printf 's3cret-from-file' > "$(cygpath -u "$RUNNER_TEMP")/token"
+
+      # The context uses \, the file secret and the output are Windows absolute paths, and
+      # the output file does not exist yet. The checked stage fails unless both secrets
+      # arrive with the right values.
+      - name: Build with Windows paths and two secrets
+        id: options
+        uses: ./
+        env:
+          BUILD_TOKEN: s3cret-from-env
+        with:
+          wsl-distro: Ubuntu-24.04
+          tags: forge-action-windows-options:ci
+          context: test\options
+          target: checked
+          secrets: |
+            id=token,env=BUILD_TOKEN
+            id=filetoken,src=${{ runner.temp }}\token
+          output: type=oci,dest=${{ runner.temp }}\options.tar
+
+      - name: The output file was written where Windows said
+        shell: bash
+        env:
+          IMAGEID: ${{ steps.options.outputs.imageid }}
+        run: |
+          out="$(cygpath -u "$RUNNER_TEMP")/options.tar"
+          test -s "$out"
+          tar -tf "$out" | grep -q index.json
+          test -n "$IMAGEID"
+
   refuses:
     name: bad input is refused
     runs-on: ubuntu-24.04
@@ -374,9 +469,36 @@ jobs:
         with:
           version: "0.1.0; echo pwned"
 
+      - name: A version with a second line
+        id: multi
+        continue-on-error: true
+        uses: ./
+        with:
+          version: |
+            0.1.0
+            evil=1
+
       - name: It failed and installed nothing
         env:
           OUTCOME: ${{ steps.bad.outcome }}
+          MULTI: ${{ steps.multi.outcome }}
+          MULTI_VERSION: ${{ steps.multi.outputs.version }}
         run: |
           test "$OUTCOME" = failure
+          test "$MULTI" = failure
+          test -z "$MULTI_VERSION"
+          if command -v kfg; then echo "kfg was installed"; exit 1; fi
+
+      # The action's outputs only show the names it declares, so an injected "evil" output
+      # would not show above. Run the script on its own and read the output file it wrote.
+      - name: The second line never reaches the step's output file
+        env:
+          KFG_ACTION_PATH: ${{ github.workspace }}
+        run: |
+          out="$RUNNER_TEMP/multi-output"
+          : > "$out"
+          if GITHUB_OUTPUT="$out" KFG_VERSION="$(printf '0.1.0\nevil=1')" bash ./install.sh; then
+            echo "install.sh accepted a two-line version"; exit 1
+          fi
+          if grep -q evil "$out"; then echo "the second line was written as an output"; exit 1; fi
           if command -v kfg; then echo "kfg was installed"; exit 1; fi

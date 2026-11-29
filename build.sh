@@ -32,22 +32,46 @@ case "$(uname -s)" in
     exit 0 ;;
 esac
 
+# Inside WSL for a Windows runner: turns one Windows path into a WSL path. The path need
+# not exist yet (an output file): only the drive's root is looked up with wslpath, and the
+# rest is joined on with / in place of \. A relative path only has its \ turned into /.
+# It runs inside $(...), so a failure is told on stderr and the caller stops the build.
+win_to_wsl() {
+  local p="$1" root rest
+  case "$p" in
+    [A-Za-z]:*)
+      root="$(wslpath -u "${p%%:*}:\\" 2>/dev/null)" || root=""
+      if [ -z "$root" ]; then
+        printf 'Could not turn the Windows path "%s" into a WSL path: WSL does not see drive %s:.\n' "$p" "${p%%:*}" >&2
+        return 1
+      fi
+      rest="${p#?:}"
+      rest="${rest//\\//}"
+      rest="${rest#/}"
+      printf '%s\n' "${root%/}/$rest" ;;
+    *) printf '%s\n' "${p//\\//}" ;;
+  esac
+}
+
 # Inside WSL for a Windows runner: turn Windows paths in src= and dest= into WSL paths.
 wsl_paths() {
+  local line out f parts
   if [ "${KFG_IN_WSL:-}" != 1 ]; then printf '%s\n' "$1"; return; fi
-  printf '%s\n' "$1" | while IFS= read -r line || [ -n "$line" ]; do
+  while IFS= read -r line; do
     out="" && IFS=, read -r -a parts <<<"$line"
     for f in ${parts[@]+"${parts[@]}"}; do
-      case "$f" in src=[A-Za-z]:* | dest=[A-Za-z]:*) f="${f%%=*}=$(wslpath -a "${f#*=}")" ;; esac
+      case "$f" in
+        src=?* | dest=?*) f="${f%%=*}=$(win_to_wsl "${f#*=}")" || exit 1 ;;
+      esac
       out="${out:+$out,}$f"
     done
     printf '%s\n' "$out"
-  done
+  done < <(lines "$1")
 }
-KFG_SECRETS="$(wsl_paths "${KFG_SECRETS:-}")"
-KFG_OUTPUT="$(wsl_paths "${KFG_OUTPUT:-}")"
-KFG_CACHE_FROM="$(wsl_paths "${KFG_CACHE_FROM:-}")"
-KFG_CACHE_TO="$(wsl_paths "${KFG_CACHE_TO:-}")"
+KFG_SECRETS="$(wsl_paths "${KFG_SECRETS:-}")" || die "A path in secrets could not be turned into a WSL path."
+KFG_OUTPUT="$(wsl_paths "${KFG_OUTPUT:-}")" || die "The path in output could not be turned into a WSL path."
+KFG_CACHE_FROM="$(wsl_paths "${KFG_CACHE_FROM:-}")" || die "A path in cache-from could not be turned into a WSL path."
+KFG_CACHE_TO="$(wsl_paths "${KFG_CACHE_TO:-}")" || die "A path in cache-to could not be turned into a WSL path."
 
 nl=$'\n'
 args=(build --standalone)
@@ -67,7 +91,7 @@ fi
 
 while IFS= read -r tag; do
   args+=(-t "$tag")
-done < <(lines "${KFG_TAGS//,/$nl}")
+done < <(tags="${KFG_TAGS:-}" && lines "${tags//,/$nl}")
 
 [ -n "${KFG_FILE:-}" ] && args+=(-f "$KFG_FILE")
 [ -n "${KFG_PLATFORMS:-}" ] && args+=(--platform "$KFG_PLATFORMS")
@@ -94,6 +118,7 @@ truthy "${KFG_PULL:-false}" && args+=(--pull)
 while IFS= read -r v; do args+=("$v"); done < <(lines "${KFG_ARGS:-}")
 
 iid="$(mktemp)"
+trap 'rm -f "$iid"' EXIT
 args+=(--iidfile "$iid")
 args+=("${KFG_CONTEXT:-.}")
 
@@ -106,4 +131,3 @@ kfg "${args[@]}"
 if [ -s "$iid" ] && [ -n "${GITHUB_OUTPUT:-}" ]; then
   printf 'imageid=%s\n' "$(head -n 1 "$iid")" >> "$GITHUB_OUTPUT"
 fi
-rm -f "$iid"
