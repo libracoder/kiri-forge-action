@@ -122,6 +122,58 @@ jobs:
             --push test/hello 2>&1 | tee rebuild.log
           grep -q CACHED rebuild.log
 
+  options:
+    name: build args, target, secret and two platforms
+    runs-on: ubuntu-24.04
+    services:
+      registry:
+        image: public.ecr.aws/docker/library/registry:2
+        ports:
+          - 5000:5000
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build one stage with a build arg and a secret
+        uses: ./
+        env:
+          BUILD_TOKEN: s3cret-from-env
+        with:
+          tags: forge-action-options:ci
+          context: test/options
+          target: checked
+          load: true
+          build-args: |
+            GREETING=hello from a build arg
+          secrets: |
+            id=token,env=BUILD_TOKEN
+
+      - name: The arg and the secret reached the build, and the secret is not in the image
+        run: |
+          out="$(docker run --rm forge-action-options:ci)"
+          echo "$out"
+          echo "$out" | grep -q "hello from a build arg"
+          echo "$out" | grep -q secret-ok
+          ! docker run --rm forge-action-options:ci sh -c 'ls /unused' 2>/dev/null
+          ! docker save forge-action-options:ci | grep -a -q s3cret-from-env
+
+      - name: Build for two platforms and push
+        uses: ./
+        with:
+          tags: localhost:5000/forge-action-multi:1
+          context: test/static
+          platforms: linux/amd64,linux/arm64
+          push: true
+          args: |
+            --insecure-registry
+            localhost:5000
+
+      - name: The registry holds one index with both platforms
+        run: |
+          curl -fsS -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json' \
+            http://localhost:5000/v2/forge-action-multi/manifests/1 | tee index.json
+          grep -q '"amd64"' index.json
+          grep -q '"arm64"' index.json
+
   refuses:
     name: bad input is refused
     runs-on: ubuntu-24.04
