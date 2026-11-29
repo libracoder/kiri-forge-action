@@ -187,8 +187,8 @@ Kiri and prints a line saying so. This was run with `load: true` and works.
 **`RUN` steps for another processor** work from Kiri Forge 0.1.1. On an Apple
 silicon Mac, `platforms: linux/amd64` runs its `RUN` steps in Kiri's Linux VM,
 and `linux/amd64,linux/arm64` builds both. Older versions stop with
-`unsupported feature in standalone mode`. This was run with Kiri on a build of
-the fix, before 0.1.1 was published.
+`unsupported feature in standalone mode`. Run on an Apple silicon Mac with
+Kiri 0.3.0-rc.2 and the published Kiri Forge 0.1.1.
 
 One thing is not finished on a Mac, tracked in [#3](https://github.com/libracoder/kiri-forge-action/issues/3):
 
