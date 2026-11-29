@@ -1,0 +1,22 @@
+# Checks the action the way other people use it: by its public name and tag.
+name: published
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  use-v1:
+    name: uses libracoder/kiri-forge-action@v1
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: libracoder/kiri-forge-action@v1
+        with:
+          tags: forge-action-published:ci
+          context: test/hello
+          load: true
+
+      - name: The image runs
+        run: docker run --rm forge-action-published:ci | grep -q hello-from-forge
