@@ -142,10 +142,10 @@ In the Dockerfile: `RUN --mount=type=secret,id=npm npm ci`.
 | **Status** | **100% supported** | **Partial, open issues** | Not yet |
 | Install `kfg` | ✅ | ✅ | |
 | Build a Dockerfile with no `RUN` step | ✅ | ✅ | |
-| Build a Dockerfile with `RUN` steps | ✅ | needs an engine | |
+| Build a Dockerfile with `RUN` steps | ✅ | needs Kiri | |
 | Push to a registry, with a login (ghcr.io) | ✅ | not tested yet | |
 | Cache in a registry | ✅ | not tested yet | |
-| Load into Docker (`load: true`) | ✅ | needs Docker | |
+| Load the image to run it (`load: true`) | ✅ | needs Kiri | |
 | Build args, target stage, build secrets, SSH agent | ✅ | not tested yet | |
 | More than one platform in one build, emulated `RUN` steps included | ✅ | not tested yet | |
 
