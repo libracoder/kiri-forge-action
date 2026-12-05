@@ -1,3 +1,7 @@
+<p align="center">
+  <a href="https://runkiri.com/forge"><img src="https://raw.githubusercontent.com/libracoder/kiri-forge/main/docs/banner.png" alt="Kiri Forge: up to 30× faster than BuildKit. Reduce your CI bill by 20 to 80%." width="100%"></a>
+</p>
+
 # Kiri Forge for GitHub Actions
 
 Build your container image with [Kiri Forge](https://github.com/libracoder/kiri-forge)
