@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://runkiri.com/forge"><img src="https://raw.githubusercontent.com/libracoder/kiri-forge/main/docs/banner.png" alt="Kiri Forge: up to 30× faster than BuildKit. Reduce your CI bill by 20 to 80%." width="100%"></a>
+  <a href="https://runkiri.com/forge"><img src="https://raw.githubusercontent.com/libracoder/kiri-forge/main/docs/banner.png" alt="Kiri Forge: up to 30× faster than BuildKit. Reduce your CI bill by 20 to 80%." width="560"></a>
 </p>
 
 # Kiri Forge for GitHub Actions
